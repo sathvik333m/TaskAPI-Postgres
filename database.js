@@ -27,7 +27,7 @@ async function initializeDatabase() {
                 ($1,$2),
                 ($3,$4),
                 ($5,$6)
-            `,
+            `, 
             [
                 "Learn Node.js", false,
                 "Build CRUD API", false,
