@@ -16,9 +16,9 @@ app.get("/", (req, res) => {
     res.json({
         name: "Task API",
         version: "1.0",
-        endpoints: ["/tasks"]
+        endpoints: ["/tasks"]    
     });
-});
+});  
 
 app.get("/health", async (req, res) => {
     try {
