@@ -1,117 +1,225 @@
-const db = require("./database");
+const { pool, initializeDatabase } = require("./database");
 
-const express=require("express");
-const app=express();
+const express = require("express");
+const app = express();
 
-const swaggerUi=require("swagger-ui-express");
-const swaggerDocument=require("./openapi.json");
+const swaggerUi = require("swagger-ui-express");
+const swaggerDocument = require("./openapi.json");
 
-const PORT=3000;
+require("dotenv").config();
+
+const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
-app.get('/',(req,res)=>{
+app.get("/", (req, res) => {
     res.json({
-        name:"Task API",
-        version:'1.0',
-        endpoints:["/tasks"]
+        name: "Task API",
+        version: "1.0",
+        endpoints: ["/tasks"]
     });
 });
 
-app.get("/health",(req,res)=>{
-    res.json({
-        status:'OK'
-    });
-});
+app.get("/health", async (req, res) => {
+    try {
+        await pool.query("SELECT 1");
 
-app.get('/tasks',(req,res)=>{
-    const tasks=db.prepare("SELECT * FROM tasks").all();
-    res.json(tasks);
-});
+        res.json({
+            status: "OK",
+            db: "ok"
+        });
+    } catch (error) {
+        console.error(error);
 
-app.get('/tasks/:id',(req,res)=>{
-    const id=Number(req.params.id);
-
-    const task=db.prepare("SELECT * FROM tasks WHERE id= ?").get(id);
-
-    if(!task){
-        return res.status(404).json({
-            error:`Task ${id} not found`
+        res.status(500).json({
+            status: "ERROR",
+            db: "error"
         });
     }
-    return res.json(task);
 });
 
-app.post('/tasks',(req,res)=>{
-    const {title}=req.body;
+app.get("/tasks", async (req, res) => {
+    try {
+        const result = await pool.query(
+            "SELECT * FROM tasks ORDER BY id"
+        );
 
-    if(!title || title.trim()===''){
-        return res.status(400).json({
-            error:`Title is needed`
+        res.json(result.rows);
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            error: "Internal server error"
         });
     }
-    const result=db
-            .prepare("INSERT INTO tasks (title,done) VALUES (?,?)")
-            .run(title,0);
-
-    const task=db.prepare("SELECT * FROM tasks where id=?").get(result.lastInsertRowid);
-    res.status(201).json(task);
 });
 
-app.put('/tasks/:id',(req,res)=>{
-    const id=Number(req.params.id);
-    const {title,done}=req.body;
+app.get("/tasks/:id", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
 
-    const existingTask=db.prepare(`SELECT * FROM tasks WHERE id= ?`).get(id);
+        const result = await pool.query(
+            "SELECT * FROM tasks WHERE id = $1",
+            [id]
+        );
 
-    if(!existingTask){
-        return res.status(404).json({
-            error:"Task not found"
-        })
-    }
-   
-    if(title===undefined && done===undefined){
-        return res.status(400).json({
-            error:"Nothing to update"
-        })
-    }
+        const task = result.rows[0];
 
-    if(title!==undefined){
-        if(typeof title!=='string' || title.trim()===''){
-            return res.status(400).json({
-                error:"Task must be non-empty string"
-            })
+        if (!task) {
+            return res.status(404).json({
+                error: `Task ${id} not found`
+            });
         }
+
+        return res.json(task);
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            error: "Internal server error"
+        });
     }
-    const newTitle= title!==undefined?title:existingTask.title;
-    const newDone= done!==undefined?done:existingTask.done;
-
-    db.prepare(`UPDATE tasks SET title=? ,done=? WHERE id=?`).run(newTitle,newDone,id);
-    
-    const updatedTask=db.prepare(`SELECT * FROM tasks WHERE id=?`).get(id);
-
-    res.json(updatedTask); 
-})
-
-app.delete("/tasks/:id",(req,res)=>{
-    const id=Number(req.params.id);
-
-    const result=db.prepare(`DELETE FROM tasks WHERE id=?`).run(id);
-
-    console.log("Deleting ID:", id);
-    console.log("Rows deleted:", result.changes);
-
-    if(result.changes===0){
-        return res.status(404).json({
-            error:"Task not found"
-        })
-    }
-    return res.sendStatus(204);
 });
 
+app.post("/tasks", async (req, res) => {
+    try {
+        const { title } = req.body;
 
-app.use('/docs',swaggerUi.serve,swaggerUi.setup(swaggerDocument));
+        if (!title || title.trim() === "") {
+            return res.status(400).json({
+                error: "Title is needed"
+            });
+        }
 
-app.listen(PORT,()=>{
-    console.log(`Server running on http://localhost:${PORT}`);
+        const result = await pool.query(
+            `
+            INSERT INTO tasks (title, done)
+            VALUES ($1, $2)
+            RETURNING *
+            `,
+            [title, false]
+        );
+
+        res.status(201).json(result.rows[0]);
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            error: "Internal server error"
+        });
+    }
 });
+
+app.put("/tasks/:id", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const { title, done } = req.body;
+
+        const existingResult = await pool.query(
+            "SELECT * FROM tasks WHERE id = $1",
+            [id]
+        );
+
+        const existingTask = existingResult.rows[0];
+
+        if (!existingTask) {
+            return res.status(404).json({
+                error: "Task not found"
+            });
+        }
+
+        if (title === undefined && done === undefined) {
+            return res.status(400).json({
+                error: "Nothing to update"
+            });
+        }
+
+        if (title !== undefined) {
+            if (
+                typeof title !== "string" ||
+                title.trim() === ""
+            ) {
+                return res.status(400).json({
+                    error: "Task must be non-empty string"
+                });
+            }
+        }
+
+        const newTitle =
+            title !== undefined ? title : existingTask.title;
+
+        const newDone =
+            done !== undefined ? done : existingTask.done;
+
+        const result = await pool.query(
+            `
+            UPDATE tasks
+            SET title = $1, done = $2
+            WHERE id = $3
+            RETURNING *
+            `,
+            [newTitle, newDone, id]
+        );
+
+        res.json(result.rows[0]);
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            error: "Internal server error"
+        });
+    }
+});
+
+app.delete("/tasks/:id", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+
+        const result = await pool.query(
+            "DELETE FROM tasks WHERE id = $1",
+            [id]
+        );
+
+        console.log("Deleting ID:", id);
+        console.log("Rows deleted:", result.rowCount);
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({
+                error: "Task not found"
+            });
+        }
+
+        return res.sendStatus(204);
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            error: "Internal server error"
+        });
+    }
+});
+
+app.use(
+    "/docs",
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerDocument)
+);
+
+async function startServer() {
+    try {
+        await initializeDatabase();
+
+        app.listen(PORT, () => {
+            console.log(
+                `Server running on http://localhost:${PORT}`
+            );
+        });
+    } catch (error) {
+        console.error("Failed to initialize database:");
+        console.error(error);
+
+        process.exit(1);
+    }
+}
+
+startServer();

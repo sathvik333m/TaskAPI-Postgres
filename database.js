@@ -1,39 +1,45 @@
-const Database = require("better-sqlite3");
+const { Pool } = require('pg');
 
-const db = new Database("tasks.db");
+require("dotenv").config();
 
-
-db.prepare(`
-    CREATE TABLE IF NOT EXISTS tasks (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        title TEXT NOT NULL,
-        done BOOLEAN NOT NULL DEFAULT 0
-    )
-`).run();
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL
+}
+)
 
 
-const count = db.prepare("SELECT COUNT(*) AS count FROM tasks").get();
+async function initializeDatabase() {
+    await pool.query(
+        `CREATE TABLE if not exists tasks(
+            id SERIAL PRIMARY KEY,
+            title TEXT NOT NULL,
+            done BOOLEAN NOT NULL DEFAULT FALSE)
+        `);
 
-if (count.count === 0) {
-    const insert = db.prepare(`
-        INSERT INTO tasks (title, done)
-        VALUES (?, ?)
-    `);
+    const count = await pool.query(
+        "SELECT COUNT(*) as count FROM tasks"
+    );
 
-    const seedTasks = [
-        ["Learn Express", 0],
-        ["Build CRUD API", 0],
-        ["Push to GitHub", 1]
-    ];
+    if (parseInt(count.rows[0].count, 10) === 0) {
+        await pool.query(`
+            INSERT INTO tasks (title,done)
+            VALUES
+                ($1,$2),
+                ($3,$4),
+                ($5,$6)
+            `,
+            [
+                "Learn Node.js", false,
+                "Build CRUD API", false,
+                "Push to Github", true
+            ]);
 
-    const seed = db.transaction(() => {
-        for (const task of seedTasks) {
-            insert.run(task[0], task[1]);
-        }
-    });
-
-    seed();
-    console.log("Database seeded with 3 tasks.");
+        console.log("Database seeded with 3 tasks");
+    }
 }
 
-module.exports = db;
+
+module.exports = {
+    pool,
+    initializeDatabase
+};
