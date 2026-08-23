@@ -30,7 +30,7 @@ async function initializeDatabase() {
             `,  
             [
                 "Learn Node.js", false,
-                "Build CRUD API", false,
+                "Build CRUD API", false, 
                 "Push to Github", true
             ]);
 
