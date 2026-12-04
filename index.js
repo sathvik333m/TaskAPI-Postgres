@@ -1,4 +1,5 @@
 const { pool, initializeDatabase } = require("./database");
+const supabase = require("./supabaseClient");
 
 const express = require("express");
 const app = express();
@@ -77,6 +78,65 @@ app.get("/tasks/:id", async (req, res) => {
 
         res.status(500).json({
             error: "Internal server error"
+        });
+    }
+});
+
+// User Signup
+app.post("/auth/signup",async(req,res)=>{
+    try{
+        const {email,password}=req.body;
+        if(!email || !password){
+            return res.status(400).json({
+                error:"Email and password must be provided"
+            });
+        }
+        const {data,error:err}=await supabase.auth.signUp({email,password});
+
+        if(err){
+            return res.status(400).json({
+                error:err.message
+            });
+        }
+        return res.status(201).json({
+            message: "User registered successfully",
+            user: data.user,
+            session: data.session
+        });
+
+    } catch(err){
+        return res.status(500).json({
+            error:"Internal Server error"
+        });
+    }
+});
+
+app.post("/auth/login", async(req,res)=>{
+    try{
+        const {email,password}=req.body;
+        
+        if(!email || !password){
+            res.status(400).json({
+                error:"Email and password are required"
+            });
+        }
+
+        const {data,error}=await supabase.auth.signInWithPassword({email,password});
+        if(error){
+            return res.status(401).json({
+                error:"Invalid email or password"
+            });
+        }
+        return res.status(200).json({
+            message:"Login Successful",
+            user:data.user,
+            access_token:data.access_token,
+            refresh_token:data.session.refresh_token
+        });
+
+    }catch(err){
+        return res.status(500).json({
+            error:"Internal Server error"
         });
     }
 });
