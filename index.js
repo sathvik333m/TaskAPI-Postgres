@@ -91,7 +91,7 @@ app.get("/public/info", (req, res) => {
 });
 
 //protected Route
-app.get("/protected/profile",(req,res)=>{
+app.get("/protected/profile",async (req,res)=>{
     try{
         const authHeader=req.headers.authorization;
         if(!authHeader || !authHeader.startsWith("Bearer ")){
@@ -107,12 +107,25 @@ app.get("/protected/profile",(req,res)=>{
             });
         }
 
+        const {data,error}=await supabase.auth.getUser(token);
+
+        if(error || !data.user){
+            return res.status(401).json({
+                error:"Invalid or expired Token"
+            });
+        }
+
         res.status(200).json({
-            message:"Bearer token received",
-            token:"Token present. Verification will be implemented in stage 3"
-        })
+            message:"Authentication Successful",
+            user:{
+                id:data.user.id,
+                email:data.user.email,
+                created_at:data.user.created_at
+            }
+        });
 
     }catch(error){
+        console.error("Authentication error:", error.message);
         return res.status(500).json({
             error:"Internal server error"
         });
