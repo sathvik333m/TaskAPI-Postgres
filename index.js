@@ -1,6 +1,6 @@
 const { pool, initializeDatabase } = require("./database");
 const supabase = require("./supabaseClient");
-
+const authenticateUser=require("./middleware/authMiddleware");
 const express = require("express");
 const app = express();
 
@@ -91,45 +91,23 @@ app.get("/public/info", (req, res) => {
 });
 
 //protected Route
-app.get("/protected/profile",async (req,res)=>{
-    try{
-        const authHeader=req.headers.authorization;
-        if(!authHeader || !authHeader.startsWith("Bearer ")){
-            return res.status(401).json({
-                error:"Access denied.Token Required."
-            });
+app.get("/protected/profile",authenticateUser,(req,res)=>{
+
+    res.status(200).json({
+        message:"Authentication Successful",
+        user:{
+            id:req.user.id,
+            email:req.user.email,
+            created_at:req.user.created_at
         }
-        const token=authHeader.split(" ")[1];
+    });
+});
 
-        if(!token){
-            return res.status(401).json({
-                error:"Invalid authorization header"
-            });
-        }
-
-        const {data,error}=await supabase.auth.getUser(token);
-
-        if(error || !data.user){
-            return res.status(401).json({
-                error:"Invalid or expired Token"
-            });
-        }
-
-        res.status(200).json({
-            message:"Authentication Successful",
-            user:{
-                id:data.user.id,
-                email:data.user.email,
-                created_at:data.user.created_at
-            }
-        });
-
-    }catch(error){
-        console.error("Authentication error:", error.message);
-        return res.status(500).json({
-            error:"Internal server error"
-        });
-    }
+app.get("/protected/dashboard",authenticateUser,(req,res)=>{
+    res.status(200).json({
+        message:"Welcome to your Dashboard",
+        user:req.user.emial
+    });
 });
 
 // User Signup
@@ -187,6 +165,49 @@ app.post("/auth/login", async(req,res)=>{
     }catch(err){
         return res.status(500).json({
             error:"Internal Server error"
+        });
+    }
+});
+
+// Protected Logout Route
+app.post("/auth/logout", authenticateUser, async (req, res) => {
+    try {
+        const { refresh_token } = req.body;
+
+        if (!refresh_token) {
+            return res.status(400).json({
+                error: "Refresh token is required"
+            });
+        }
+
+        // Restore the Supabase session
+        const { error: sessionError } = await supabase.auth.setSession({
+            access_token: req.headers.authorization.split(" ")[1],
+            refresh_token
+        });
+
+        if (sessionError) {
+            return res.status(401).json({
+                error: "Invalid session"
+            });
+        }
+
+        // Sign out the session
+        const { error } = await supabase.auth.signOut();
+
+        if (error) {
+            return res.status(400).json({
+                error: error.message
+            });
+        }
+
+        return res.status(204).send();
+
+    } catch (err) {
+        console.error("Logout error:", err.message);
+
+        return res.status(500).json({
+            error: "Internal server error"
         });
     }
 });
