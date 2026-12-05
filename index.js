@@ -82,6 +82,43 @@ app.get("/tasks/:id", async (req, res) => {
     }
 });
 
+// Public Route
+app.get("/public/info", (req, res) => {
+    res.status(200).json({
+        message: "This is a public endpoint",
+        project: "TaskAPI-Postgres"
+    });
+});
+
+//protected Route
+app.get("/protected/profile",(req,res)=>{
+    try{
+        const authHeader=req.headers.authorization;
+        if(!authHeader || !authHeader.startsWith("Bearer ")){
+            return res.status(401).json({
+                error:"Access denied.Token Required."
+            });
+        }
+        const token=authHeader.split(" ")[1];
+
+        if(!token){
+            return res.status(401).json({
+                error:"Invalid authorization header"
+            });
+        }
+
+        res.status(200).json({
+            message:"Bearer token received",
+            token:"Token present. Verification will be implemented in stage 3"
+        })
+
+    }catch(error){
+        return res.status(500).json({
+            error:"Internal server error"
+        });
+    }
+});
+
 // User Signup
 app.post("/auth/signup",async(req,res)=>{
     try{
@@ -130,7 +167,7 @@ app.post("/auth/login", async(req,res)=>{
         return res.status(200).json({
             message:"Login Successful",
             user:data.user,
-            access_token:data.access_token,
+            access_token:data.session.access_token,
             refresh_token:data.session.refresh_token
         });
 
